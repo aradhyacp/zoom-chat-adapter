@@ -1,5 +1,11 @@
 # zoom-chat-adapter
 
+## 1.2.1
+
+### Patch Changes
+
+- [#49](https://github.com/aradhyacp/zoom-chat-adapter/pull/49) [`490cccb`](https://github.com/aradhyacp/zoom-chat-adapter/commit/490cccb9f482be8d3421ab60c11c8e8b05a4ad9a) Thanks [@jdotc1](https://github.com/jdotc1)! - Keep webhook message contents out of signature-comparison debug logs.
+
 ## 1.2.0
 
 ### Minor Changes
