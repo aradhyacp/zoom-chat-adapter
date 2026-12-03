@@ -3,6 +3,8 @@ name: Release
 on:
   push:
     branches: [main]
+  # Manual re-run of the reconcile step, e.g. to backfill a missed release.
+  workflow_dispatch:
 
 # One release run at a time, and never cancel one that is mid-publish.
 concurrency:
@@ -66,6 +68,7 @@ jobs:
       # No NPM_TOKEN anywhere: `changeset publish` calls `npm publish`, which
       # exchanges this job's OIDC identity for a short-lived publish credential.
       - name: Create Version PR or publish
+        id: changesets
         uses: changesets/action@v1
         with:
           version: pnpm run version
@@ -90,6 +93,7 @@ jobs:
       - name: Ensure git tag and GitHub Release for the published version
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          JUST_PUBLISHED: ${{ steps.changesets.outputs.published }}
         run: |
           set -euo pipefail
           name=$(node -p "require('./package.json').name")
@@ -97,10 +101,20 @@ jobs:
           tag="${name}@${version}"
 
           # Only release a version that is actually on npm (skips Version PR runs).
-          published=$(npm view "${name}@${version}" version 2>/dev/null || true)
-          if [ "$published" != "$version" ]; then
-            echo "${tag} is not published to npm yet; nothing to release."
-            exit 0
+          # If the previous step published in this run, trust its output: npm's
+          # registry metadata is eventually consistent, and `npm view` run less
+          # than a second after `npm publish` still reports the version missing.
+          # That race is how 1.2.1 reached npm with no GitHub Release (the step
+          # printed "not published to npm yet" and exited green). The registry
+          # lookup is only for backfilling a version published in an earlier run.
+          if [ "$JUST_PUBLISHED" = "true" ]; then
+            echo "changesets published ${tag} in this run."
+          else
+            published=$(npm view "${name}@${version}" version 2>/dev/null || true)
+            if [ "$published" != "$version" ]; then
+              echo "::notice::${tag} is not on npm; nothing to release."
+              exit 0
+            fi
           fi
 
           if gh release view "$tag" >/dev/null 2>&1; then
