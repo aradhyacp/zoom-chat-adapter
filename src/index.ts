@@ -17,6 +17,7 @@ import {
   type WebhookOptions,
 } from "chat";
 import { ZoomFormatConverter } from "./markdown.js";
+import { mentionAst, mentionFiles } from "./mention.js";
 import type {
   ZoomAdapterConfig,
   ZoomAdapterInternalConfig,
@@ -33,7 +34,9 @@ export type {
   ZoomAppMentionPayload,
   ZoomBotNotificationPayload,
   ZoomCrcPayload,
+  ZoomFileInfo,
   ZoomMessageWithReply,
+  ZoomRichTextSpan,
   ZoomThreadId,
   ZoomWebhookPayload,
 } from "./types.js";
@@ -310,6 +313,8 @@ export class ZoomAdapter implements Adapter {
     const {
       message_id: messageId,
       channel_id: rawChannelId,
+      files,
+      rich_text: richText,
       message,
       timestamp,
       reply_main_message_id: replyMainId,
@@ -329,10 +334,11 @@ export class ZoomAdapter implements Adapter {
     }
 
     const text = message;
-    const formatted = this.formatConverter.toAst(text);
+    const formatted =
+      mentionAst(text, richText) ?? this.formatConverter.toAst(text);
 
     const msg = new Message({
-      attachments: [],
+      attachments: mentionFiles(files),
       author: {
         fullName: operator,
         isBot: false,

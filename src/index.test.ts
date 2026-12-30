@@ -11,7 +11,11 @@ import {
   text,
 } from "chat";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createZoomAdapter, type ZoomAdapter } from "./index.js";
+import {
+  createZoomAdapter,
+  type ZoomAdapter,
+  type ZoomAppMentionPayload,
+} from "./index.js";
 import type { ZoomMessageWithReply } from "./types.js";
 
 const TEST_SECRET = "test-webhook-secret";
@@ -453,7 +457,10 @@ describe("ZoomAdapter — bot_notification (WBHK-04)", () => {
 });
 
 describe("ZoomAdapter — team_chat.app_mention (WBHK-05)", () => {
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
 
   const CONFERENCE_SUFFIX = "@conference.xmpp.zoom.us";
 
@@ -517,6 +524,68 @@ describe("ZoomAdapter — team_chat.app_mention (WBHK-05)", () => {
     expect(threadId).toBe(`zoom:${channelJid}:${messageId}`);
     expect(message.text).toBe("@bot please help");
     expect(message.author.userId).toBe("user-id-3");
+  });
+
+  it("keeps literal text, nested marks and files on a signed mention", async () => {
+    const adapter = createZoomAdapter(TEST_CREDENTIALS);
+    const chat = makeMockChat();
+    await adapter.initialize(chat);
+    const payload: ZoomAppMentionPayload = JSON.parse(
+      makeMentionBody({ channelId: "test", messageId: "mention" })
+    );
+    const { object } = payload.payload;
+    object.message = "@bot review *this*";
+    object.rich_text = [
+      { end_position: 11, format_type: "Bold", start_position: 5 },
+      {
+        end_position: 11,
+        format_attr: "https://example.com",
+        format_type: "AddLink",
+        start_position: 5,
+      },
+    ];
+    object.files = [
+      {
+        file_id: "file-1",
+        file_message_type: "image",
+        file_name: "test.png",
+        file_size: 42,
+        OS_file_type: "PNG",
+      },
+    ];
+    const fetchMock = vi.fn().mockRejectedValue(new Error("unexpected fetch"));
+    vi.stubGlobal("fetch", fetchMock);
+    const response = await adapter.handleWebhook(
+      makeZoomRequest(JSON.stringify(payload))
+    );
+    expect(response.status).toBe(200);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(chat.processMessage).toHaveBeenCalledOnce();
+    const [, , message] = vi.mocked(chat.processMessage).mock.calls[0];
+    expect(message).toMatchObject({
+      attachments: [
+        {
+          fetchMetadata: { fileId: "file-1" },
+          mimeType: "image/png",
+          name: "test.png",
+          size: 42,
+          type: "image",
+        },
+      ],
+      formatted: root([
+        paragraph([
+          text("@bot "),
+          {
+            children: [strong([text("review")])],
+            type: "link",
+            url: "https://example.com",
+          },
+          text(" *this*"),
+        ]),
+      ]),
+      raw: payload,
+      text: object.message,
+    });
   });
 
   it("WBHK-05-b: threaded mention keys the thread on reply_main_message_id and replies with reply_to", async () => {

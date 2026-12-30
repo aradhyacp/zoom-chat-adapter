@@ -65,6 +65,42 @@ export interface ZoomBotNotificationPayload {
   };
 }
 
+/** A zero-based, end-exclusive range in the original mention. */
+export interface ZoomRichTextSpan {
+  end_position: number;
+  format_attr?: string;
+  format_type:
+    | "AddLink"
+    | "BackgroundColor"
+    | "Bold"
+    | "BulletedList"
+    | "FontColor"
+    | "FontSize"
+    | "Italic"
+    | "LeftIndent"
+    | "NumberedList"
+    | "Paragraph"
+    | "Quote"
+    | "Strikethrough"
+    | "Underline";
+  start_position: number;
+}
+
+/** File metadata delivered with a team_chat.app_mention event. */
+export interface ZoomFileInfo {
+  file_id: string;
+  file_message_type:
+    | "image"
+    | "screen shot"
+    | "audio"
+    | "audio v2"
+    | "code snippet"
+    | "file";
+  file_name: string;
+  file_size: number;
+  OS_file_type: string;
+}
+
 /** team_chat.app_mention webhook event from Zoom. */
 export interface ZoomAppMentionPayload {
   event: "team_chat.app_mention";
@@ -81,7 +117,8 @@ export interface ZoomAppMentionPayload {
       channel_id: string; // bare channel ID — convert to a JID before sending
       channel_name: string;
       message: string; // user's plain text
-      rich_text?: unknown[];
+      files?: ZoomFileInfo[];
+      rich_text?: ZoomRichTextSpan[];
       /** Present when the mention is a reply inside a thread; the root message ID. */
       reply_main_message_id?: string;
       date_time: string;
