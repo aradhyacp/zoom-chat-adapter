@@ -163,6 +163,21 @@ The adapter handles these event types:
 
 Webhook signatures (`x-zm-signature`) are verified with HMAC-SHA256, and timestamps older than 5 minutes are rejected.
 
+For `team_chat.app_mention`, `message.text` keeps the original string. The
+adapter reads non-empty `rich_text` ranges as zero-based UTF-16 offsets
+with an exclusive end. Without ranges it uses the existing Markdown parser.
+
+In `message.formatted`, each line becomes a paragraph. A quote takes precedence
+over a numbered list, then a bulleted list. Inline marks nest from link to
+bold, italic, strikethrough and underline. Crossing marks split at the outer
+mark's boundary. The earliest link wins on overlap, with webhook order
+breaking ties. Only HTTP(S) destinations produce links. Font size, colors
+and indentation remain in `message.raw`.
+
+`message.attachments` includes file metadata and `fetchMetadata.fileId`.
+The documented bot scopes do not include file downloads, so the adapter
+omits `fetchData` and makes no request for the file.
+
 ## Configuration
 
 All options fall back to environment variables when not provided.
